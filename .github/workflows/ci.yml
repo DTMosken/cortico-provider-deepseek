@@ -99,3 +99,17 @@ jobs:
           }
           console.log(pkg.name + '@' + pkg.version + ': ' + pack.files.length + ' files');
           NODE
+
+      - name: Check out Cortico 0.2.21 for registry attachment tests
+        uses: actions/checkout@v7
+        with:
+          repository: Pal-AI-Lab/Cortico
+          ref: ff80a1be12f7f4d0c8d7517b075c9b865b623e11
+          path: Cortico-attachments
+          persist-credentials: false
+
+      - name: Test attachment fallback through the host registry
+        working-directory: Cortico-attachments
+        run: |
+          pnpm install --frozen-lockfile
+          node --import tsx --import ./src/extensions/runtime.ts --test ../extension/tests/attachment-fallback.mjs

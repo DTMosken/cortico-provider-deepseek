@@ -1,7 +1,7 @@
 import type { WebUiPageContribution } from 'cortico/web/shared/webui-protocol.ts';
 import type { ProviderWebUiHost } from 'cortico/providers/webui/types.ts';
 import type { LLMProviderEntry } from 'cortico/core/types.ts';
-import responsesCompat from 'cortico/providers/openai-responses-compat/index.ts';
+import { responsesWebUi } from '../protocol/reasoning.ts';
 import { pick } from 'cortico/core/language.ts';
 import { currentPricingBand, parsePricingSchedule, pricesForSchedule } from '../pricing.ts';
 import { webToolsGroup } from '../web-tools.ts';
@@ -14,7 +14,7 @@ function instanceName(args: unknown[], required: string): string {
 }
 
 export function deepseekPricingWebUi(host: ProviderWebUiHost): Partial<WebUiPageContribution> {
-  const base = responsesCompat.webUi?.(host) ?? {};
+  const base = responsesWebUi(host);
   const labels = pick(host.language, {
     zh: { title: '峰谷计价', description: '查看人民币单价、当前时段并调整峰时段与例外日期。', pricing: 'DeepSeek 官方价目', required: '需要端点名', unknownMethod: '未知方法' },
     en: { title: 'Peak/off-peak pricing', description: 'View CNY rates, the active band, and edit peak hours and exception dates.', pricing: 'DeepSeek official rates', required: 'Endpoint name required', unknownMethod: 'Unknown method' },

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Keep Cortico’s attachment retry active when web search or URL reading is enabled. A retry without the rejected image keeps the same tools.
+- Use the shared Responses transport when available. Existing endpoints, reasoning controls and pricing settings remain compatible with Cortico 0.2.13.
+
 ## 0.3.0 - 2026-11-19
 
 - Add independent web search and URL reading switches for `deepseek-flash` in the fourth section of the endpoint editor. Both default to off and can be used alongside existing function tools.

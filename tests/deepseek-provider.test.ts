@@ -15,7 +15,9 @@ import { languageOfLocale } from 'cortico/core/language.ts';
 import { EXTENSION_API_VERSIONS, parseExtensionManifest } from 'cortico/extensions/manifest.ts';
 import { extensionAssetUrl } from 'cortico/extensions/manifest.ts';
 import { quotePrices } from 'cortico/providers/pricebook.ts';
-import { ResponsesProvider } from 'cortico/providers/openai-responses-compat/native.ts';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import type { LLMProviderEntry } from 'cortico/core/types.ts';
 import type { Request } from 'cortico/protocol/open-responses/index.ts';
 const meters = { input: 2000000, output: 1000000, total: 3000000, cachedInput: 1000000, uncachedInput: 1000000, reasoning: 0, native: {} };
@@ -120,10 +122,35 @@ describe('DeepSeek provider module', () => {
    extensionAssetUrl(pkg.name, '0.1.2', 'webui.js'),
   );
  });
- it('reuses the Responses client and model catalog', () => {
-  const provider = deepseekProvider.create('deepseek', entry, { stateDir: 'unused', secret: () => '', readBlob: () => null, keepThinking: () => false, log: nullLogger() });
-  expect(provider.client).toBeInstanceOf(ResponsesProvider);
-  expect(provider.listModels).toEqual(expect.any(Function));
+ it('keeps protocol defaults and does not mutate the draft endpoint', () => {
+  const options = { extraBody: {}, extraHeaders: {}, endpointPath: '', reasoningReplay: '',
+   syntheticReasoningText: '', sendSyntheticReasoning: false, readUrl: { enabled: true } };
+  expect(deepseekProvider.normalize!({ ...entry, options }).options).toEqual({
+   sendSyntheticReasoning: false, readUrl: { enabled: true },
+  });
+  expect(options).toHaveProperty('extraBody');
+ });
+ it('authenticates model discovery and remembers the reported context window', async () => {
+  const received: unknown[] = [];
+  const server = createServer((req, res) => {
+   received.push([req.url, req.headers.authorization, req.headers['x-sample']]);
+   res.end(JSON.stringify({ data: [{ id: 'sample', context_length: 2048 }] }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+   const provider = deepseekProvider.create('test', {
+    ...entry, baseUrl: 'http://127.0.0.1:' + (server.address() as AddressInfo).port, secret: 'key',
+    options: { extraHeaders: { 'x-sample': 'yes' }, endpointPath: '/custom', readUrl: { enabled: true } },
+   }, { stateDir: '', secret: () => 'sample', readBlob: () => null, keepThinking: () => false, log: nullLogger() });
+   expect(provider.compatibilityKey?.()).toEqual(['/custom', 'test']);
+   expect(provider.contextWindow?.('sample')).toBeUndefined();
+   expect(await provider.listModels!()).toEqual([{ id: 'sample', contextWindow: 2048 }]);
+   expect(received).toEqual([['/models', 'Bearer sample', 'yes']]);
+   expect(provider.contextWindow?.('sample')).toBe(2048);
+  } finally {
+   await new Promise<void>(resolve => server.close(() => resolve()));
+  }
  });
  it('uses idle rates outside weekday peaks', () => {
     expect(chargeAt('2026-09-22T04:00:00Z')?.quote.currency).toBe('CNY');
@@ -157,7 +184,7 @@ describe('DeepSeek provider module', () => {
   expect(parsePricingSchedule(undefined)).toEqual(defaultPricingSchedule);
   expect(() => parsePricingSchedule('{"windows":[]}')).toThrow();
  });
- it('exposes the plugin-owned schedule panel alongside the inherited pricing and reasoning panels', async () => {
+ it('exposes the plugin-owned schedule panel alongside pricing and reasoning', async () => {
   let saved: LLMProviderEntry | undefined;
   const host: ProviderWebUiHost = {
    language: 'zh', editing: true,

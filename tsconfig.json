@@ -3,6 +3,12 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "paths": {
+      "cortico/providers/transport/responses.ts": [
+        "./node_modules/cortico/src/providers/transport/responses.ts",
+        "./node_modules/cortico/src/providers/openai-responses-compat/native.ts"
+      ]
+    },
     "allowImportingTsExtensions": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],

@@ -1,8 +1,8 @@
-<!-- Owner: index.ts, pricing.ts, webui/client.ts, webui/server.ts, webui/schedule-panel.ts, webui/pricing-panel.ts, scripts/migrate-rmb-currency.mjs, package.json -->
+<!-- Owner: index.ts, protocol/, pricing.ts, webui/client.ts, webui/server.ts, webui/schedule-panel.ts, webui/pricing-panel.ts, scripts/migrate-rmb-currency.mjs, package.json -->
 
 # cortico-provider-deepseek
 
-`cortico-provider-deepseek` 是 Cortico 的 DeepSeek 模型供应商扩展，使用 DeepSeek Responses API，在内置 Responses Compatible 基础上提供峰谷计价与关闭、低、高、最大四档思考。
+`cortico-provider-deepseek` 是 Cortico 的 DeepSeek 模型供应商扩展，使用 DeepSeek Responses API，提供峰谷计价与关闭、低、高、最大四档思考。
 
 ## 安装
 
@@ -15,11 +15,15 @@ corepack pnpm add --ignore-workspace cortico-provider-deepseek
 
 在 Cortico 控制台中新建 DeepSeek 端点，填写 API 密钥。默认模型为 `deepseek-flash`。
 
-## 成本与计价
+## 联网工具与图片输入
 
 在 DeepSeek 端点的「联网工具」中可分别打开「联网搜索」和「阅读链接」，默认均关闭。保存后，`deepseek-flash` 可在普通文本回答中自行搜索，或阅读用户消息中的链接。现有函数工具也随请求发送。强制指定工具或要求 JSON 输出的请求沿用原工具配置。
 
 搜索和抓取免收工具调用费，模型 token 按用量计费。见 [DeepSeek 联网工具](https://api-docs.deepseek.com/zh-cn/guides/web_tools/)。
+
+在支持附件回退的 Cortico 上（已验证 0.2.21），模型服务拒收含图片的请求时，Cortico 会去掉图片重试一次，保留原有工具。适用于 HTTP 413 和非上下文超限的 HTTP 400。重试成功后，同一端点实例会记住被拒的附件。Cortico 0.2.13 没有这项回退能力。
+
+## 成本与计价
 
 插件为 `deepseek-flash` 提供人民币模块价目。“DeepSeek 官方价目”面板显示峰谷单价和当前计价档位。端点自定义报价在 Core 的报价编辑区设置，可按模型覆盖模块价目；未设置时使用模块价目。编辑后保存端点生效。
 
@@ -65,6 +69,12 @@ node scripts/migrate-rmb-currency.mjs --write "<部署路径>/data/usage.jsonl" 
 
 ## 开发
 
-`pnpm install` 安装固定的 Cortico 0.2.13 开发依赖。`pnpm test`、`pnpm typecheck` 与 `pnpm build:webui` 使用这份依赖。
+`pnpm install` 安装固定的 Cortico 0.2.13 开发依赖。`pnpm test`、`pnpm typecheck` 与 `pnpm build:webui` 使用这份依赖。扩展优先使用宿主的公共 Responses 传输模块，旧版宿主使用原有客户端入口。
+
+在 Cortico 0.2.21 仓库根目录运行附件回退测试。脚本使用本机模拟端点，无需 API 密钥。
+
+```powershell
+node --import tsx --import ./src/extensions/runtime.ts --test ../cortico-provider-deepseek/tests/attachment-fallback.mjs
+```
 
 发布前从 Cortico 仓库运行 `pnpm describe:extension <本包目录>` 和 `pnpm check:extension <本包目录>`。协议、登录方式与输入能力通过 `describe.json` 提供给扩展市场；发布规则见 [AGENTS.md](AGENTS.md)，更新说明见 [CHANGELOG.md](CHANGELOG.md)。

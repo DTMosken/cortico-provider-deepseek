@@ -7,6 +7,8 @@ import { languageOfLocale, type Language } from 'cortico/core/language.ts';
 const JSDOM_MODULE = 'jsdom';
 const UI_MODULE = 'cortico/web/client/ui/index.ts';
 const PRICING_MODULE = '../webui/pricing-panel.ts';
+const REASONING_MODULE = '../webui/reasoning-panel.ts';
+const { reasoningPanel } = await import(REASONING_MODULE);
 const SCHEDULE_MODULE = '../webui/schedule-panel.ts';
 const { JSDOM } = await import(JSDOM_MODULE) as {
   JSDOM: new (html: string, options: { url: string }) => { window: { document: any; AbortController: typeof AbortController } };
@@ -15,7 +17,7 @@ const { createWebUi } = await import(UI_MODULE);
 const { pricingPanel } = await import(PRICING_MODULE);
 const { schedulePanel } = await import(SCHEDULE_MODULE);
 
-function panelContext(panelId: 'official-pricing' | 'schedule', language: Language = 'zh') {
+function panelContext(panelId: 'official-pricing' | 'schedule' | 'reasoning', language: Language = 'zh') {
   const { window } = new JSDOM('<!doctype html><body><div class="connection-step"></div></body>', { url: 'http://localhost' });
   const controller = new window.AbortController();
   const root = window.document.querySelector('.connection-step');
@@ -52,6 +54,29 @@ describe('DeepSeek connection panels', () => {
     expect(schedule.root.textContent).toContain(scheduleTitle);
     expect(schedule.root.textContent).toContain(windowLabel);
   });
+  it('saves reasoning controls under the edited endpoint in its selected language', async () => {
+    const ctx = panelContext('reasoning', 'ja');
+    const updates: unknown[] = [];
+    await reasoningPanel.mount({ ...ctx, setConfig: async (...args: unknown[]) => { updates.push(args); } });
+    const select = ctx.root.querySelector('select');
+    const checkbox = ctx.root.querySelector('input[type=checkbox]');
+    const text = ctx.root.querySelector('input:not([type=checkbox])');
+    const change = (field: any) => field.dispatchEvent(new field.ownerDocument.defaultView.Event('change'));
+    expect(ctx.root.textContent).toContain('思考');
+    expect(select.value).toBe('encrypted');
+    expect(checkbox.checked).toBe(true);
+    select.value = 'plaintext';
+    change(select);
+    checkbox.click();
+    text.value = ' sample ';
+    change(text);
+    expect(updates).toEqual([
+      ['llm.deepseek.main.protocol', { 'providers.main.options.reasoningReplay': 'plaintext' }],
+      ['llm.deepseek.main.protocol', { 'providers.main.options.sendSyntheticReasoning': false }],
+      ['llm.deepseek.main.protocol', { 'providers.main.options.syntheticReasoningText': 'sample' }],
+    ]);
+  });
+
   it('shows both official pricing bands without a second quote editor', async () => {
     const ctx = panelContext('official-pricing');
     await pricingPanel.mount(ctx);
