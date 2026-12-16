@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1
+## 0.3.1 - 2026-12-16
 
 - Keep Cortico’s attachment retry active when web search or URL reading is enabled. A retry without the rejected image keeps the same tools.
 - Use the shared Responses transport when available. Existing endpoints, reasoning controls and pricing settings remain compatible with Cortico 0.2.13.
