@@ -1,7 +1,10 @@
 import type { ProviderModule } from 'cortico/providers/base.ts';
 import type { ReasoningTier } from 'cortico/core/types.ts';
 import { pick, type Language } from 'cortico/core/language.ts';
-import responsesCompat, { compatOptions } from 'cortico/providers/openai-responses-compat/index.ts';
+import { isContextOverflow } from 'cortico/providers/transport/errors.ts';
+import { ModelCatalog, ResponsesProvider, type ResponsesProviderOptions } from './protocol/transport.ts';
+import { protocolConfig, normalizeOptions } from './protocol/config.ts';
+import type { ReasoningControl } from './protocol/reasoning.ts';
 import { DeepSeekResponsesProvider, enabledWebTools, webToolsGroup } from './web-tools.ts';
 import { normalizePricing, pricesForSchedule } from './pricing.ts';
 import { deepseekPricingWebUi } from './webui/server.ts';
@@ -25,7 +28,9 @@ const reasoningTiers = (language: Language): ReasoningTier[] => {
 };
 
 export const DEEPSEEK_PROVIDER: ProviderModule = {
-  ...responsesCompat,
+  contextOverflow: isContextOverflow,
+  serviceTiers: [],
+  effortSuggestions: ['none', 'low', 'medium', 'high', 'xhigh'],
   id: 'deepseek',
   title: 'DeepSeek（峰谷计价）',
   description: 'DeepSeek Responses API，支持峰谷计价与关闭、低、高、最大四档思考。',
@@ -33,21 +38,35 @@ export const DEEPSEEK_PROVIDER: ProviderModule = {
   defaultBaseUrl: 'https://api.deepseek.com',
   baseUrlSuggestions: ['https://api.deepseek.com'],
   webUi: deepseekPricingWebUi,
-  config: (name, entry, language) => [...responsesCompat.config(name, entry, language), webToolsGroup(name, language)],
+  config: (name, entry, language) => [...protocolConfig(name, entry, language), webToolsGroup(name, language)],
   create(name, entry, host) {
-    const instance = responsesCompat.create(name, entry, host);
-    const tools = enabledWebTools(entry);
-    if (!tools.length) return instance;
-    return { ...instance, client: new DeepSeekResponsesProvider({
-      ...compatOptions(entry), baseUrl: entry.baseUrl,
-      apiKey: entry.secret ? host.secret(entry.secret) : undefined,
+    const apiKey = entry.secret ? host.secret(entry.secret) : undefined;
+    const { endpointPath, extraHeaders, extraBody, reasoningReplay, syntheticReasoningText, sendSyntheticReasoning } =
+      (entry.options ?? {}) as Partial<ResponsesProviderOptions>;
+    const options: ResponsesProviderOptions = {
+      baseUrl: entry.baseUrl, apiKey, endpointPath, extraHeaders, extraBody,
+      reasoningReplay, syntheticReasoningText, sendSyntheticReasoning,
       log: host.log, keepThinking: host.keepThinking,
       media: { enabled: () => entry.multimodal === true, read: host.readBlob },
-    }, tools) };
+    };
+    const catalog = new ModelCatalog(() => ({
+      baseUrl: entry.baseUrl,
+      headers: { ...extraHeaders, ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+    }));
+    const tools = enabledWebTools(entry);
+    return {
+      // ProviderRegistry.bind owns refused-attachment handling for either client.
+      client: tools.length ? new DeepSeekResponsesProvider(options, tools) : new ResponsesProvider(options),
+      listModels: () => catalog.list(),
+      contextWindow: model => catalog.contextWindow(model),
+      compatibilityKey: () => [endpointPath ?? '/responses', name],
+      control: {
+        probeClient: replay => new ResponsesProvider({ ...options, reasoningReplay: replay, sendSyntheticReasoning: true }),
+      } satisfies ReasoningControl,
+    };
   },
   reasoningTiers: reasoningTiers('zh'),
   localize: (language) => ({
-    ...responsesCompat.localize?.(language),
     title: pick(language, { zh: 'DeepSeek（峰谷计价）', en: 'DeepSeek (peak/off-peak pricing)' }),
     description: pick(language, {
       zh: 'DeepSeek Responses API，支持峰谷计价与关闭、低、高、最大四档思考。',
@@ -56,7 +75,7 @@ export const DEEPSEEK_PROVIDER: ProviderModule = {
     reasoningTiers: reasoningTiers(language),
   }),
   normalize(entry) {
-    const normalized = responsesCompat.normalize?.(entry) ?? structuredClone(entry);
+    const normalized = { ...entry, options: normalizeOptions(entry.options) };
     if (normalized.pricing) normalized.pricing = normalizePricing(normalized.pricing);
     if (!normalized.spec) return normalized;
     const spec = { ...normalized.spec };

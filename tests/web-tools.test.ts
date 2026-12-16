@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import { createResponse, type Request } from 'cortico/protocol/open-responses/index.ts';
 import { inputItem, record } from 'cortico/protocol/open-responses/context.ts';
 import { nullLogger } from 'cortico/core/util.ts';
+import type { LLMProviderEntry } from 'cortico/core/types.ts';
 import provider from '../index.ts';
 
 const lookup = { type: 'function' as const, name: 'local_lookup', description: 'Look up a record.', parameters: { type: 'object' } };
@@ -67,6 +68,48 @@ it('keeps endpoint switches independent and replays signed pages alongside local
       { type: 'function_call_output', call_id: localCall.call_id, output: 'found' }], tool_choice: 'required' }, { diagnostic: true });
     expect(bodies.at(-1)?.input).toContainEqual(signedPage);
     expect(bodies.at(-1)?.tools).toEqual([lookup]);
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+it('detects plaintext replay without enabling web tools or changing other endpoint options', async () => {
+  const bodies: Request[] = [];
+  const server = createServer(async (req, res) => {
+    let text = '';
+    for await (const chunk of req) text += chunk;
+    const body = JSON.parse(text);
+    bodies.push(body);
+    if (!text.includes('sample-reasoning')) {
+      res.writeHead(400).end('reasoning_text required');
+      return;
+    }
+    const response = createResponse('reply', body);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write(`data: ${JSON.stringify({ type: 'response.created', sequence_number: 0, response })}\n\n`);
+    res.end(`data: ${JSON.stringify({ type: 'response.completed', sequence_number: 1, response: { ...response, status: 'completed', output: [] } })}\n\ndata: [DONE]\n\n`);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const entry = {
+      kind: provider.id, baseUrl: 'http://127.0.0.1:' + (server.address() as AddressInfo).port,
+      spec: { model: 'deepseek-flash', thinking: true, reasoningEffort: 'high' },
+      options: { webSearch: { enabled: true }, sendSyntheticReasoning: false, syntheticReasoningText: 'sample-reasoning' },
+    };
+    const instance = provider.create('sample', entry, {
+      stateDir: '', secret: () => '', readBlob: () => null, keepThinking: () => false, log: nullLogger(),
+    });
+    let saved: LLMProviderEntry | undefined;
+    const page = provider.webUi!({
+      language: 'en', editing: true, entries: () => [{ name: 'sample', entry }],
+      instance: () => instance, save: (_, next) => { saved = next; },
+    });
+    expect(await page.invoke!('reasoning', 'detect', [{ name: 'sample' }])).toMatchObject({
+      bare: { ok: false, status: 400 }, withReasoning: { ok: true }, verdict: 'plaintext',
+    });
+    expect(bodies.map(body => body.tools?.map(tool => tool.type))).toEqual([['function'], ['function']]);
+    expect(saved?.options).toEqual({ ...entry.options, reasoningReplay: 'plaintext' });
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
   }

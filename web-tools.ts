@@ -3,7 +3,7 @@ import type { GenerateOptions } from 'cortico/core/generation.ts';
 import { pick, type Language } from 'cortico/core/language.ts';
 import type { LLMProviderEntry } from 'cortico/core/types.ts';
 import type { Request, StreamEvent } from 'cortico/protocol/open-responses/index.ts';
-import { ResponsesProvider, type ResponsesProviderOptions } from 'cortico/providers/openai-responses-compat/native.ts';
+import { ResponsesProvider, type ResponsesProviderOptions } from './protocol/transport.ts';
 import { NativeResponseAssembly } from 'cortico/providers/transport/response-assembly.ts';
 
 export function webToolsGroup(name: string, language: Language): ConfigGroup {

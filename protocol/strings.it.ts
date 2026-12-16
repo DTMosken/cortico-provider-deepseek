@@ -1,0 +1,38 @@
+import type { en, panelEn } from './strings.ts';
+
+export const text: Partial<typeof en> = {
+  extraHeaders: 'Header aggiuntivi (oggetto JSON)',
+  extraBody: 'Corpo della richiesta aggiuntivo (oggetto JSON)',
+  endpointPath: "Percorso dell'endpoint Responses",
+  endpointPathDescription: "Relativo all'URL del provider; predefinito /responses.",
+  reasoningReplay: 'Reinvio del ragionamento',
+  reasoningReplayDescription: "Crittografato rimanda il blocco firmato, Testo in chiaro il testo del ragionamento; quale accettare lo decide l'endpoint, nel dubbio fai un test.",
+  syntheticReasoningText: 'Testo di ragionamento sintetico',
+  syntheticReasoningTextDescription: (fallback: string) =>
+    `Nel reinvio in chiaro, il ragionamento inviato prima di una chiamata a strumento senza origine registrata; il modello lo legge. Vuoto usa il predefinito «${fallback}»; gli endpoint rifiutano una stringa vuota o di soli spazi.`,
+  sendSyntheticReasoning: 'Invia ragionamento sintetico',
+  sendSyntheticReasoningDescription: 'Se disattivato non viene inviato nulla. Gli endpoint che richiedono un ragionamento prima di ogni chiamata a strumento rifiutano la richiesta (400).',
+  reasoningPanel: 'Ragionamento',
+  reasoningPanelDescription: "La forma in cui il ragionamento viene rimandato all'endpoint.",
+  bodyRequired: 'Corpo della richiesta obbligatorio',
+  instanceNameRequired: "Nome dell'endpoint obbligatorio",
+  unknownPanel: 'Pannello sconosciuto',
+  unknownMethod: 'Metodo sconosciuto',
+  modelRequired: 'Scegli prima un modello',
+  thinkingOff: 'Il ragionamento è disattivato su questo endpoint; la forma di reinvio non si applica',
+};
+export const panel: Partial<typeof panelEn> = {
+  title: 'Ragionamento',
+  encrypted: 'Crittografato',
+  plaintext: 'Testo in chiaro',
+  detect: 'Non so, prova',
+  detecting: 'Test in corso',
+  saved: 'Salvato',
+  accepted: 'accettato',
+  rejected: (status: number | null, error: string) => `rifiutato${status ? ` ${status}` : ''}: ${error}`,
+  skipped: 'non testato',
+  outcome: (bare: string, withReasoning: string) => `Chiamata sintetica senza ragionamento: ${bare}; con ragionamento in chiaro: ${withReasoning}`,
+  applied: (label: string) => `Impostato su ${label}`,
+  undetermined: 'Non determinabile; impostazione invariata',
+  detected: (outcome: string, conclusion: string) => `${outcome}. ${conclusion}`,
+};
